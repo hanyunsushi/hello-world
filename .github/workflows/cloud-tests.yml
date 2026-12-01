@@ -1,0 +1,39 @@
+name: Cloud tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check static page assets
+        run: |
+          python3 - <<'PYTHON'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.parse import urlsplit
+
+          class Page(HTMLParser):
+              def handle_starttag(self, tag, attrs):
+                  for name, value in attrs:
+                      if name not in ('src', 'href') or not value:
+                          continue
+                      url = urlsplit(value)
+                      if not url.scheme and not url.netloc and url.path:
+                          asset = Path(url.path.lstrip('/'))
+                          assert asset.is_file(), f'Missing asset: {asset}'
+
+          Page().feed(Path('index.html').read_text(encoding='utf-8'))
+          PYTHON
